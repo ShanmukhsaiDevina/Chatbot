@@ -1,4 +1,33 @@
 import re
+from config import settings
+
+# --- scoring helper for retrieval fusion ---
+def _score_retrieval(result_dict, query_text: str) -> float:
+    """
+    Assign a simple quality score to a cached_answer_with_path() result.
+    Heuristics:
+      +1 if there are any sources
+      +len(sources)*0.1
+      +len(retrieval_path)*0.05
+      +0.5 if every content token from query appears at least once in answer (loose check)
+    """
+    import re as _re
+    answer = result_dict.get("answer")
+    sources = result_dict.get("sources") or []
+    retrieval_path = result_dict.get("retrieval_path") or []
+    score = 0.0
+    if sources:
+        score += 1.0 + 0.1 * len(sources)
+    if retrieval_path:
+        score += 0.05 * len(retrieval_path)
+    toks = [t for t in _re.findall(r"[a-zA-Z]+", (query_text or "").lower())
+            if t not in {"the","a","an","in","for","to","of","and","or","at","on","vs","is","are","what","how","can","do","does"}]
+    if toks:
+        ans_low = (answer or "").lower()
+        hits = sum(1 for t in set(toks) if t in ans_low)
+        if hits == len(set(toks)):
+            score += 0.5
+    return score
 
 # simple external-link detector for calendar/deadline queries ===
 _CALENDAR_LINK = "https://www.unh.edu/registrar/registration-resources/calendars-important-deadlines"
@@ -8,6 +37,41 @@ _CALENDAR_KEYWORDS = {
     "registration deadline", "semester start", "semester end", "term start", "term end",
     "holiday", "break", "vacation", "last day to add", "last day to drop"
 }
+
+# --- clarifier backoff rules (retrieval-only enrichments) ---
+_CLARIFIER_RULES = {
+    "failing": "failing grade",
+    "probation": "academic probation status",
+    "dismissal": "academic dismissal policy",
+    "add/drop": "add/drop deadline",
+    "add drop": "add/drop deadline",
+    "overload": "overload permission",
+    "leave of absence": "leave of absence policy",
+    "withdrawal": "withdrawal policy",
+    "registration hold": "registration hold reasons",
+    "assistantship": "graduate assistantship eligibility",
+    "ra ta": "RA/TA tuition waiver",
+    "visa": "visa full-time enrollment requirement",
+}
+
+
+def _clarify_for_retrieval(original: str) -> str | None:
+    """Build a slightly enriched query for retrieval only, without changing user-visible text."""
+    if not original:
+        return None
+    text = original
+    low = original.lower()
+    changed = False
+
+    for key, expansion in _CLARIFIER_RULES.items():
+        if key in low and expansion.lower() not in low:
+            # simple strategy: append expansion phrase for retrieval
+            text = text + " " + expansion
+            changed = True
+
+    if not changed or text.strip() == original.strip():
+        return None
+    return text
 
 def _maybe_calendar_link(message: str):
     q = (message or "").lower()
@@ -62,11 +126,17 @@ def process_question_for_retrieval(
         incoming_message = " ".join(incoming_message)
 
     # Apply query transformation before intent detection and retrieval
+    original_query = incoming_message
     user_query = incoming_message
     _transformed = transform_query(user_query)
     if _transformed != user_query:
         print(f"[QueryTransform] Original: {user_query} -> Transformed: {_transformed}")
     user_query = _transformed
+
+    # clarifier backoff: if no effective rewrite happened, build a retrieval-only clarified query
+    clarified_query = None
+    if _transformed == original_query:
+        clarified_query = _clarify_for_retrieval(original_query)
 
     # update session context
     new_intent = detect_intent(user_query, prev_intent=sess.get("intent"))
@@ -164,17 +234,54 @@ def process_question_for_retrieval(
             scoped_message=scoped_message,
         )
 
-    # Not using scoped_message, intent_key, or course_norm as they all tank the test answers/scores
-    answer, sources, retrieval_path, context = cached_answer_with_path(
-        user_query, alias_url=alias_url, intent_key=None, course_norm=None
-    )
+    # --- retrieval (single or dual) ---
+    if getattr(settings, "RETRIEVAL_USE_DUAL_QUERY", False):
+        # Run original (pre-transform) and rewritten (post-transform)
+        ans_a, src_a, path_a, ctx_a = cached_answer_with_path(
+            original_query, alias_url=alias_url, intent_key=None, course_norm=None
+        )
+        ans_b, src_b, path_b, ctx_b = cached_answer_with_path(
+            user_query, alias_url=alias_url, intent_key=None, course_norm=None
+        )
+
+        candidates = []
+        res_a = dict(answer=ans_a, sources=src_a, retrieval_path=path_a, context=ctx_a)
+        res_b = dict(answer=ans_b, sources=src_b, retrieval_path=path_b, context=ctx_b)
+        candidates.append((res_a, original_query))
+        candidates.append((res_b, user_query))
+
+        # Optional third candidate: clarified original query (retrieval-only enrichment)
+        if clarified_query and clarified_query not in {original_query, user_query}:
+            ans_c, src_c, path_c, ctx_c = cached_answer_with_path(
+                clarified_query, alias_url=alias_url, intent_key=None, course_norm=None
+            )
+            res_c = dict(answer=ans_c, sources=src_c, retrieval_path=path_c, context=ctx_c)
+            candidates.append((res_c, clarified_query))
+
+        best_score = float("-inf")
+        chosen = None
+        chosen_query = original_query
+        for res, q in candidates:
+            score = _score_retrieval(res, q)
+            if score > best_score:
+                best_score = score
+                chosen = res
+                chosen_query = q
+    else:
+        # Single-query mode: prefer a clarified query if we have one, otherwise use transformed query
+        effective_query = clarified_query or user_query
+        ans_b, src_b, path_b, ctx_b = cached_answer_with_path(
+            effective_query, alias_url=alias_url, intent_key=None, course_norm=None
+        )
+        chosen = dict(answer=ans_b, sources=src_b, retrieval_path=path_b, context=ctx_b)
+        chosen_query = effective_query
 
     return dict(
-        answer=answer,
-        sources=sources,
-        retrieval_path=retrieval_path,
+        answer=chosen["answer"],
+        sources=chosen["sources"],
+        retrieval_path=chosen["retrieval_path"],
         session_updates=session_updates,
-        context=context,
+        context=chosen["context"],
         intent=None,
         program_level=new_level,
         program_alias=new_alias,

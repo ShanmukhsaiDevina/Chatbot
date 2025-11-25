@@ -90,7 +90,7 @@ course_filters:
 
 gold_set:
   # enable/disable gold set features
-  enabled: false
+  enabled: true
   
   # path to gold JSONL file (relative to backend/)
   gold_file_path: "../automation_testing/gold.jsonl"

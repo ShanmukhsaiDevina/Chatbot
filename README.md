@@ -27,15 +27,14 @@ A Retrieval-Augmented Generation (RAG) chatbot system designed to answer questio
 
 ```bash
 # Clone the repository
-git clone <repository-url>
-cd UNH_chatbot
+git clone https://github.com/ShanmukhsaiDevina/Chatbot.git
+cd Chatbot
 
 # Create virtual environment
 python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 
 # Install dependencies
-cd backend
 pip install -r requirements.txt
 
 # Initialize configuration
@@ -78,8 +77,8 @@ docker run -p 8003:8003 --name goopy-app -e PUBLIC_URL=http://localhost:8003/ go
 ### Deploy on Server
 
 ```bash
-git clone https://github.com/UNHM-TEAM-PROJECT/Fall2025-Team-Goopy.git
-cd Fall2025-Team-Goopy
+git clone https://github.com/ShanmukhsaiDevina/Chatbot.git
+cd Chatbot
 docker system prune -a --volumes
 docker build -t goopy-app .
 docker run -d \
@@ -229,6 +228,18 @@ python run_tests.py
 - **Token-level**: BERTScore F1 (lexical quality)
 - **Retrieval**: Recall@k, NDCG@k (ranking quality)
 
+**Latest results (Dec 7, 2026 — 188 questions, Docker, MiniLM + FLAN-T5-small):**
+
+| Metric | Score |
+|---|---|
+| Recall@5 | 0.95 |
+| NDCG@5 | 0.94 |
+| SBERT cosine | 0.80 |
+| BERTScore F1 | 0.57 |
+| Nugget F1 | 0.19 |
+
+Report: `automation_testing/reports/20261207_222652/report.json`
+
 **View Results:**
 - Dashboard: http://localhost:8003/dashboard
 - Reports: `automation_testing/reports/TIMESTAMP/`
@@ -324,7 +335,6 @@ POST /reset                # Clear all sessions
 
 ```bash
 # Backend tests
-cd backend
 python -m pytest tests/
 
 # Evaluation tests

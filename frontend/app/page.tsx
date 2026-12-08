@@ -132,7 +132,7 @@ function processSources(rawLines: string[], visibleMax = VISIBLE_SOURCE_CAP) {
 // ----- End sources helpers -----
 
 export default function Home() {
-  const [sessionId] = useState(() => crypto.randomUUID());
+  const [sessionId] = useState(() => ('session-' + Date.now() + '-' + Math.random().toString(36).slice(2)));
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [allQuestions, setAllQuestions] = useState<string[]>([]);

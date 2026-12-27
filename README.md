@@ -2,6 +2,11 @@
 
 A Retrieval-Augmented Generation (RAG) chatbot system designed to answer questions about the UNH Graduate Catalog using semantic search, contextual retrieval, and fine-tuned language models.
 
+**Live demo:** http://44.203.10.170:8003
+**Dashboard:** http://44.203.10.170:8003/dashboard
+
+Deployed on AWS Lightsail (Docker, FastAPI + Uvicorn). Evaluated on a 188-question gold set over 11,729 catalog chunks: Recall@5 0.95, NDCG@5 0.94, SBERT cosine 0.80.
+
 ## Features
 
 - **Semantic Search**: Uses sentence transformers for embedding-based retrieval

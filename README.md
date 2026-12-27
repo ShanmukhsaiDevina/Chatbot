@@ -1,6 +1,6 @@
 # UNH Graduate Catalog RAG Chatbot
 
-A Retrieval-Augmented Generation (RAG) chatbot system designed to answer questions about the UNH Graduate Catalog using semantic search, contextual retrieval, and fine-tuned language models.
+A Retrieval-Augmented Generation (RAG) chatbot system designed to answer questions about the UNH Graduate Catalog using semantic search, contextual retrieval, and a FLAN-T5 language model.
 
 **Live demo:** http://44.203.10.170:8003
 **Dashboard:** http://44.203.10.170:8003/dashboard
@@ -14,7 +14,7 @@ Deployed on AWS Lightsail (Docker, FastAPI + Uvicorn). Evaluated on a 188-questi
 - **Query Enhancement**: Expands acronyms and boosts key terms for better retrieval
 - **Re-ranking Pipeline**: Uses cross-encoder models and TF-IDF for result refinement
 - **Synthetic Q&A Generation**: Automatically generates Q&A pairs from catalog content
-- **Fine-tuned Model**: Custom-trained FLAN-T5 model for catalog-specific answers
+- **Answer Generation**: FLAN-T5-small model for catalog-specific answers, with an optional fine-tuning pipeline in `backend/train/`
 - **Text Fragment URLs**: Direct links to specific sections in catalog pages
 - **Automated Testing**: Gold standard evaluation with multiple metrics
 - **Dashboard**: Real-time monitoring of test results and system performance

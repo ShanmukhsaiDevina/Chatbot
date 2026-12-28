@@ -19,6 +19,30 @@ from utils.course_utils import (
 from utils.program_utils import same_program_family
 from services.gold_set_service import get_gold_manager
 
+try:
+    import faiss
+except ImportError:
+    faiss = None
+
+_faiss_index = None
+_faiss_index_size = -1
+
+def _get_faiss_index(chunks_embeddings, chunk_norms):
+    global _faiss_index, _faiss_index_size
+    if faiss is None:
+        return None
+    if _faiss_index is not None and _faiss_index_size == len(chunks_embeddings):
+        return _faiss_index
+    norms = chunk_norms.copy()
+    norms[norms <= 1e-8] = 1.0
+    normalized = (chunks_embeddings / norms[:, None]).astype(np.float32)
+    index = faiss.IndexFlatIP(normalized.shape[1])
+    index.add(normalized)
+    _faiss_index = index
+    _faiss_index_size = len(chunks_embeddings)
+    print(f"FAISS index built: {index.ntotal} vectors, dim {normalized.shape[1]}")
+    return index
+
 def _tier_boost(tier: int) -> float:
     cfg = get_config()
     
@@ -153,15 +177,23 @@ def search_chunks(
     q_vec = embed_model.encode([query], convert_to_numpy=True)[0]
     chunk_norms = get_chunk_norms()
     query_norm = np.linalg.norm(q_vec)
-    valid_chunks = chunk_norms > 1e-8
     sims = np.zeros(len(chunks_embeddings))
+    cand_idxs = []
 
     if query_norm > 1e-8:
-        sims[valid_chunks] = (chunks_embeddings[valid_chunks] @ q_vec) / (
-            chunk_norms[valid_chunks] * query_norm
-        )
-
-    cand_idxs = np.argsort(-sims)[:topn * 2].tolist()
+        index = _get_faiss_index(chunks_embeddings, chunk_norms)
+        if index is not None:
+            q_normed = (q_vec / query_norm).astype(np.float32).reshape(1, -1)
+            scores, idxs = index.search(q_normed, min(topn * 2, index.ntotal))
+            cand_idxs = [int(i) for i in idxs[0] if i >= 0]
+            for i, s in zip(cand_idxs, scores[0][:len(cand_idxs)]):
+                sims[i] = float(s)
+        else:
+            valid_chunks = chunk_norms > 1e-8
+            sims[valid_chunks] = (chunks_embeddings[valid_chunks] @ q_vec) / (
+                chunk_norms[valid_chunks] * query_norm
+            )
+            cand_idxs = np.argsort(-sims)[:topn * 2].tolist()
 
     filtered = cand_idxs  # always use top candidates
     rescored = []

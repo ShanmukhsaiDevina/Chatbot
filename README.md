@@ -5,11 +5,11 @@ A Retrieval-Augmented Generation (RAG) chatbot system designed to answer questio
 **Live demo:** http://44.203.10.170:8003
 **Dashboard:** http://44.203.10.170:8003/dashboard
 
-Deployed on AWS Lightsail (Docker, FastAPI + Uvicorn). Evaluated on a 188-question gold set over 11,729 catalog chunks: Recall@5 0.95, NDCG@5 0.94, SBERT cosine 0.80.
+Deployed on AWS Lightsail (Docker, FastAPI + Uvicorn). FAISS IndexFlatIP vector search over 11,729 catalog chunks (MiniLM embeddings, dim 384). Evaluated on a 188-question gold set: Recall@5 0.955, NDCG@5 0.940, SBERT cosine 0.798.
 
 ## Features
 
-- **Semantic Search**: Uses sentence transformers for embedding-based retrieval
+- **Semantic Search**: FAISS IndexFlatIP vector search over sentence-transformer embeddings, with tiered rescoring
 - **Tiered Retrieval System**: Prioritizes academic regulations, general info, and program-specific content
 - **Query Enhancement**: Expands acronyms and boosts key terms for better retrieval
 - **Re-ranking Pipeline**: Uses cross-encoder models and TF-IDF for result refinement
